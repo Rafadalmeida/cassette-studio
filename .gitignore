@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+dist/
+build/
+
+# Audio & generated mixtape outputs
+*.wav
+*.flac
+*.mp3
+*.m4a
+*.aac
+*.ogg
+*.ape
+*.wma
+*.aiff
+my_mixtape/
+mixtape_out/
+output/
+
+# Exported covers & personal projects
+*.mixtape.json
+capa-cassete*.png
+capa-cassete*.pdf
+cover*.png
+cover*.pdf
+
+# OS & editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

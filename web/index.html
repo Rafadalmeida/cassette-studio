@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cassette Studio — Mixtape &amp; J-Card Creator</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">C-90</div>
+      <div>
+        <strong>Cassette Studio</strong>
+        <span class="brand-sub">Masterização Analógica &amp; Capa J-Card (300 DPI)</span>
+      </div>
+    </div>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="tracks">1. Músicas &amp; Lados</button>
+      <button class="tab" data-tab="master">2. Fita &amp; Gravação</button>
+      <button class="tab" data-tab="cover">3. Capa J-Card</button>
+    </nav>
+
+    <div class="project-actions">
+      <button class="btn btn-ghost" id="loadProjBtn" title="Abrir projeto .json">Abrir Projeto</button>
+      <button class="btn btn-ghost" id="saveProjBtn" title="Guardar projeto .json">Guardar Projeto</button>
+      <input type="file" id="projectFileInput" accept=".json,.mixtape.json" hidden />
+    </div>
+  </header>
+
+  <div id="offlineBanner" class="banner hidden">
+    Modo apenas capa (sem servidor Python local). Para analisar áudio, gerar masters WAV e gravar na cassete, corre <code>python app.py</code>.
+  </div>
+
+  <!-- TAB 1: TRACKS & SIDES -->
+  <section id="tab-tracks" class="tab-panel active">
+    <div class="tracks-toolbar">
+      <div class="toolbar-group">
+        <button class="btn btn-primary" id="addTracksBtn">+ Adicionar Músicas</button>
+        <button class="btn btn-secondary" id="autoFitBtn">Distribuir Automático</button>
+        <button class="btn btn-secondary" id="sortLufsBtn">Ordenar por Calma (LUFS)</button>
+        <button class="btn btn-secondary" id="sortTitleBtn">Ordenar por Título</button>
+      </div>
+      <div class="toolbar-group">
+        <label class="inline-field">
+          Fita
+          <select id="tapeSelect">
+            <option value="C46">C46 (23 min/lado)</option>
+            <option value="C60">C60 (30 min/lado)</option>
+            <option value="C90" selected>C90 (45 min/lado)</option>
+            <option value="C100">C100 (50 min/lado)</option>
+            <option value="C110">C110 (55 min/lado)</option>
+            <option value="C120">C120 (60 min/lado)</option>
+            <option value="custom">Personalizada (min)</option>
+          </select>
+        </label>
+        <input type="number" id="customTapeMin" class="small-input hidden" min="5" max="90" value="45" title="Minutos por lado" />
+        <label class="inline-field">
+          Modo
+          <select id="layoutSelect">
+            <option value="ordem">Manter ordem</option>
+            <option value="optimizar">Equilibrar lados</option>
+          </select>
+        </label>
+      </div>
+    </div>
+
+    <div class="sides-grid">
+      <div class="side-card" data-side="A">
+        <div class="side-header">
+          <div>
+            <h2>Lado A</h2>
+            <span id="sideAMeta" class="side-meta">0 faixas · 00:00 / 44:40</span>
+          </div>
+          <div class="capacity-bar"><div id="sideABar" class="capacity-fill"></div></div>
+        </div>
+        <div id="listA" class="track-list" data-side="A"></div>
+      </div>
+
+      <div class="side-card" data-side="B">
+        <div class="side-header">
+          <div>
+            <h2>Lado B</h2>
+            <span id="sideBMeta" class="side-meta">0 faixas · 00:00 / 44:40</span>
+          </div>
+          <div class="capacity-bar"><div id="sideBBar" class="capacity-fill"></div></div>
+        </div>
+        <div id="listB" class="track-list" data-side="B"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: TAPE DSP & RECORDING -->
+  <section id="tab-master" class="tab-panel">
+    <div class="master-grid">
+      <div class="card">
+        <h3>Parâmetros da Fita &amp; Deck</h3>
+        <div class="form-grid">
+          <label class="field span-2">
+            Preset de Deck / Fita
+            <select id="presetSelect">
+              <option value="custom">Personalizado / Genérico</option>
+            </select>
+          </label>
+          <p id="presetNote" class="hint span-2"></p>
+
+          <label class="field">
+            M.O.L. (dB acima 0 VU)
+            <input type="number" id="molInput" step="0.5" value="6" />
+          </label>
+          <label class="field">
+            S.N.R. (dB)
+            <input type="number" id="snrInput" step="1" value="56" />
+          </label>
+
+          <label class="field">
+            Normalização
+            <select id="normSelect">
+              <option value="lufs" selected>LUFS (~ -20 LUFS)</option>
+              <option value="vu">VU (RMS a 0 VU)</option>
+              <option value="peak">Pico (Teto M.O.L.)</option>
+            </select>
+          </label>
+          <label class="field">
+            Ratio Compressão
+            <input type="number" id="ratioInput" step="0.1" min="1" max="10" value="2.5" />
+          </label>
+
+          <label class="field">
+            Silêncio entre faixas (s)
+            <input type="number" id="gapInput" step="0.5" min="0" value="3" />
+          </label>
+          <label class="field">
+            Crossfade (s)
+            <input type="number" id="crossfadeInput" step="0.5" min="0" value="0" />
+          </label>
+
+          <label class="field">
+            Fade-out fim de lado (s)
+            <input type="number" id="fadeInput" step="0.5" min="0" value="0" />
+          </label>
+          <label class="field">
+            Protecção de agudos
+            <select id="hfSelect">
+              <option value="">Nenhuma</option>
+              <option value="120">120 µs (Tipo I)</option>
+              <option value="70">70 µs (Tipo II / IV)</option>
+            </select>
+          </label>
+
+          <label class="field">
+            Corte graves (Hz)
+            <input type="number" id="lowcutInput" min="0" step="10" value="0" />
+          </label>
+          <label class="field">
+            Corte agudos (Hz)
+            <input type="number" id="highcutInput" min="0" step="500" value="0" />
+          </label>
+
+          <label class="field">
+            Tom de calibração (Hz)
+            <input type="number" id="toneInput" min="100" step="100" value="400" />
+          </label>
+          <div class="checks-box">
+            <label class="check"><input type="checkbox" id="compressCheck" checked /> Compressão</label>
+            <label class="check"><input type="checkbox" id="monoCheck" /> Mono</label>
+            <label class="check"><input type="checkbox" id="trimCheck" /> Cortar se exceder</label>
+            <label class="check"><input type="checkbox" id="padCheck" /> Preencher silêncio</label>
+          </div>
+        </div>
+
+        <div class="out-row">
+          <label class="field" style="flex:1;">
+            Pasta de saída
+            <input type="text" id="outDirInput" />
+          </label>
+          <button class="btn btn-secondary" id="pickOutBtn">Escolher…</button>
+        </div>
+
+        <div class="render-actions">
+          <button class="btn btn-primary" id="renderBtn">Gerar Masters (WAV + Tracklist)</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Consola de Gravação Direta (0 VU = -18 dBFS)</h3>
+        <p class="hint">
+          1. Liga a saída de áudio do PC à entrada REC do deck.<br />
+          2. Toca o tom de calibração e ajusta o ganho do deck para <strong>0 VU</strong>.<br />
+          3. Prime REC+PLAY no deck e inicia a reprodução do Lado A ou B.
+        </p>
+
+        <div class="player-buttons">
+          <button class="btn btn-secondary" id="playToneBtn">Tom Calibração (30s)</button>
+          <button class="btn btn-primary" id="playSideABtn">Tocar Lado A</button>
+          <button class="btn btn-primary" id="playSideBBtn">Tocar Lado B</button>
+        </div>
+
+        <div class="player-monitor">
+          <div class="monitor-top">
+            <span id="playerLabel">Pronto</span>
+            <span id="playerTime">00:00 / 00:00</span>
+          </div>
+          <div class="capacity-bar tall"><div id="playerBar" class="capacity-fill"></div></div>
+          <div class="monitor-controls">
+            <button class="btn btn-secondary" id="pauseBtn">Pausar / Retomar</button>
+            <button class="btn btn-danger" id="stopBtn">Parar</button>
+          </div>
+        </div>
+
+        <h3 style="margin-top:16px;">Registo de Processamento</h3>
+        <pre id="renderLog" class="log-box">Adiciona músicas no separador 1 e clica em "Gerar Masters".</pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: J-CARD COVER CREATOR -->
+  <section id="tab-cover" class="tab-panel">
+    <div class="cover-layout">
+      <aside class="cover-controls">
+        <div class="section-title">Capa &amp; Formato</div>
+
+        <label class="field">
+          Título da cassete
+          <input id="titleInput" type="text" value="Midnight Mixtape" />
+        </label>
+
+        <div class="row-2">
+          <label class="field">
+            Subtítulo / Etiqueta
+            <input id="subtitleInput" type="text" value="Compact Cassette" />
+          </label>
+          <label class="field">
+            Layout J-Card
+            <select id="cardLayoutSelect">
+              <option value="3panel" selected>3 Painéis (103 × 101,5 mm)</option>
+              <option value="4panel">4 Painéis (166 × 101,5 mm)</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="check-row-group">
+          <label class="check"><input id="syncTracksCheck" type="checkbox" checked /> Sincronizar faixas do Lado A/B</label>
+          <label class="check"><input id="showDurCheck" type="checkbox" /> Mostrar duração nas faixas</label>
+          <label class="check"><input id="shellLabelCheck" type="checkbox" /> Incluir autocolante da cassete na folha A4</label>
+        </div>
+
+        <div class="section-title">Foto da Capa</div>
+        <div class="photo-actions">
+          <button class="btn btn-secondary" id="pickPhotoBtn" type="button">Carregar Foto…</button>
+          <button class="btn btn-ghost" id="clearPhotoBtn" type="button">Usar Padrão Neutro</button>
+          <input type="file" id="photoFileInput" accept="image/*" hidden />
+        </div>
+
+        <div class="row-2">
+          <label class="field">
+            Zoom foto <span class="val" id="zoomVal">100%</span>
+            <input id="zoomRange" type="range" min="100" max="150" value="100" />
+          </label>
+          <label class="field">
+            Posição vertical <span class="val" id="offsetYVal">0</span>
+            <input id="offsetYRange" type="range" min="-25" max="25" value="0" />
+          </label>
+        </div>
+
+        <div class="section-title">Tipo de Letra &amp; Estilo</div>
+        <label class="field">
+          Família de letra
+          <select id="fontSelect">
+            <option value='Georgia, "Times New Roman", serif' selected>Clássica — Georgia</option>
+            <option value='Cambria, Georgia, serif'>Clássica Editorial — Cambria</option>
+            <option value='"Times New Roman", Times, serif'>Tradicional — Times New Roman</option>
+            <option value='"Segoe Script", "Brush Script MT", cursive'>Manuscrita Elegante — Segoe Script</option>
+            <option value='"Segoe Print", cursive'>Manuscrita Suave — Segoe Print</option>
+            <option value='Bahnschrift, "Segoe UI", sans-serif'>Moderna / Cassete — Bahnschrift</option>
+            <option value='"Segoe UI", Arial, sans-serif'>Minimalista — Segoe UI</option>
+          </select>
+        </label>
+
+        <div class="style-pills">
+          <button type="button" class="pill active" data-weight="normal" data-style="normal">Normal</button>
+          <button type="button" class="pill" data-weight="bold" data-style="normal">Negrito</button>
+          <button type="button" class="pill" data-weight="normal" data-style="italic">Itálico</button>
+          <button type="button" class="pill" data-weight="bold" data-style="italic">Neg + Itál</button>
+        </div>
+
+        <div class="row-2">
+          <label class="field">
+            Cor do título
+            <select id="colorSelect">
+              <option value="gold" selected>Dourado Metálico</option>
+              <option value="champagne">Dourado Champanhe</option>
+              <option value="ivory">Marfim / Creme</option>
+              <option value="silver">Prateado Metálico</option>
+              <option value="crimson">Vermelho Carmim</option>
+            </select>
+          </label>
+          <div class="checks-stack">
+            <label class="check"><input id="uppercaseCheck" type="checkbox" /> MAIÚSCULAS</label>
+            <label class="check"><input id="ruleCheck" type="checkbox" checked /> Linha decorativa</label>
+          </div>
+        </div>
+
+        <div class="row-2">
+          <label class="field">
+            Tam. capa <span class="val" id="titleSizeVal">14.5 pt</span>
+            <input id="titleSizeRange" type="range" min="9" max="22" step="0.5" value="14.5" />
+          </label>
+          <label class="field">
+            Tam. lombada <span class="val" id="spineSizeVal">10.5 pt</span>
+            <input id="spineSizeRange" type="range" min="7" max="14" step="0.5" value="10.5" />
+          </label>
+        </div>
+
+        <div class="row-2">
+          <label class="field">
+            Espaçamento <span class="val" id="trackingVal">0 px</span>
+            <input id="trackingRange" type="range" min="-2" max="14" step="1" value="0" />
+          </label>
+          <label class="field">
+            Altura fundo <span class="val" id="titleBottomVal">6.0 mm</span>
+            <input id="titleBottomRange" type="range" min="3" max="15" step="0.5" value="6.0" />
+          </label>
+        </div>
+
+        <div class="section-title">Lista de Faixas na Capa</div>
+        <label class="field">
+          Lado A (manual ou sincronizado)
+          <textarea id="sideACoverInput" placeholder="Uma música por linha..."></textarea>
+        </label>
+        <label class="field">
+          Lado B (manual ou sincronizado)
+          <textarea id="sideBCoverInput" placeholder="Uma música por linha..."></textarea>
+        </label>
+        <label class="field">
+          Tam. faixas <span class="val" id="trackSizeVal">6.0 pt</span>
+          <input id="trackSizeRange" type="range" min="4.5" max="8.5" step="0.2" value="6.0" />
+        </label>
+
+        <div class="cover-actions">
+          <button class="btn btn-primary" id="printCoverBtn">Imprimir A4 (Escala 100%)</button>
+          <button class="btn btn-secondary" id="downloadCoverBtn">Descarregar PNG (300 DPI)</button>
+          <button class="btn btn-secondary" id="saveCoverServerBtn">Guardar PNG + PDF na Pasta da Mixtape</button>
+        </div>
+      </aside>
+
+      <div class="cover-stage">
+        <div class="sheet-wrap">
+          <canvas id="previewCanvas" width="2480" height="3508"></canvas>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script src="jcard_canvas.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
